@@ -135,6 +135,8 @@ main h2{font-size:26px;margin-bottom:4px}
 .size[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .size:disabled{opacity:.45}
 .sizes.need .size{border-color:var(--red)}
+.opt{font-size:13px;color:var(--soft);margin-top:8px}
+.sizes.colors{margin:4px 0 0}
 .card .btn{margin-top:auto;width:100%}
 .empty{grid-column:1/-1;text-align:center;padding:50px 16px;color:var(--soft)}
 .empty .btn{margin-top:14px}
@@ -523,6 +525,7 @@ label.lbl .field{font-weight:400}
       <div class="checks" id="pSizes"></div>
       <input class="field" id="pCustom" placeholder="অন্য সাইজ, কমা দিয়ে: 38, 40, 42" aria-label="অন্য সাইজ">
     </div>
+    <label class="lbl">রঙ (না থাকলে খালি রাখুন)<input class="field" id="pColors" placeholder="কমা দিয়ে: লাল, কালো, নেভি" maxlength="200"></label>
     <div class="lbl">ছবি
       <div id="preview"></div>
       <input class="field" id="pFile" type="file" accept="image/*" aria-label="ছবি আপলোড করুন">
@@ -614,6 +617,7 @@ function clean(id, d = {}) {
     id, name: String(d.name || "নামহীন"), category: String(d.category || "অন্যান্য"),
     price: Number(d.price) || 0, oldPrice: Number(d.oldPrice) || 0,
     sizes: sizes.length ? sizes : ["ফ্রি সাইজ"],
+    colors: Array.isArray(d.colors) ? d.colors.map(x => String(x).trim()).filter(Boolean) : [],
     image: String(d.image || ""), color: String(d.color || ""), description: String(d.description || ""),
     inStock: d.inStock !== false, createdAt: Number(d.createdAt) || 0
   };
@@ -701,11 +705,13 @@ let settings = { ...DEFAULT_SETTINGS };
 let loading = true, failed = false;
 let category = "সব", query = "";
 const picked = {};                       // প্রোডাক্ট আইডি → বাছাই করা সাইজ
+const pickedColor = {};                  // প্রোডাক্ট আইডি → বাছাই করা রঙ
 let cart = read("ch_cart", []);
 if (!Array.isArray(cart)) cart = [];
 let quickId = null;
 
 const find = (id) => products.find(p => p.id === id);
+const colorOf = (p) => !p.colors.length ? "" : p.colors.includes(pickedColor[p.id]) ? pickedColor[p.id] : (p.colors.length === 1 ? p.colors[0] : "");
 const sizeOf = (p) => p.sizes.includes(picked[p.id]) ? picked[p.id] : (p.sizes.length === 1 ? p.sizes[0] : "");
 
 let toastTimer;
@@ -719,6 +725,8 @@ function toast(msg) {
 
 /* ====================== স্টোরফ্রন্ট ====================== */
 const priceHtml = (p) => `<span class="price">${taka(p.price)}${p.oldPrice > p.price ? `<del>${taka(p.oldPrice)}</del>` : ""}</span>`;
+const colorHtml = (p) => !p.colors.length ? "" : `<div class="opt">রঙ</div><div class="sizes colors" data-colors="${esc(p.id)}" role="group" aria-label="রঙ বেছে নিন">${p.colors.map(c =>
+  `<button type="button" class="size" data-act="color" data-id="${esc(p.id)}" data-color="${esc(c)}" aria-pressed="${colorOf(p) === c}" ${p.inStock ? "" : "disabled"}>${esc(c)}</button>`).join("")}</div>${p.sizes.length ? '<div class="opt">সাইজ</div>' : ""}`;
 const sizesHtml = (p) => `<div class="sizes" data-sizes="${esc(p.id)}" role="group" aria-label="সাইজ বেছে নিন">${p.sizes.map(s =>
   `<button type="button" class="size" data-act="size" data-id="${esc(p.id)}" data-size="${esc(s)}" aria-pressed="${sizeOf(p) === s}" ${p.inStock ? "" : "disabled"}>${esc(s)}</button>`).join("")}</div>`;
 
@@ -767,7 +775,7 @@ function renderGrid() {
       <span class="cat">${esc(p.category)}</span>
       <h3>${esc(p.name)}</h3>
       ${priceHtml(p)}
-      ${sizesHtml(p)}
+      ${colorHtml(p)}${sizesHtml(p)}
       <button type="button" class="btn" data-act="add" data-id="${esc(p.id)}" ${p.inStock ? "" : "disabled"}>${p.inStock ? "কার্টে যোগ করুন" : "স্টক আউট"}</button>
     </article>`).join("");
 }
@@ -784,7 +792,7 @@ function renderQuick() {
         <h3>${esc(p.name)}</h3>
         ${priceHtml(p)}
         <p class="desc">${esc(p.description)}</p>
-        ${sizesHtml(p)}
+        ${colorHtml(p)}${sizesHtml(p)}
         <div class="actions">
           <button type="button" class="btn" data-act="add" data-id="${esc(p.id)}" ${p.inStock ? "" : "disabled"}>${p.inStock ? "কার্টে যোগ করুন" : "স্টক আউট"}</button>
           <button type="button" class="btn ghost" data-act="now" data-id="${esc(p.id)}" ${p.inStock ? "" : "disabled"}>এখনই অর্ডার করুন</button>
@@ -793,14 +801,12 @@ function renderQuick() {
     </div>`;
 }
 
-/* সাইজ বাছা না থাকলে মনে করিয়ে দেয় */
-function requireSize(p, button) {
-  const size = sizeOf(p);
-  if (!size) {
-    button.closest("article, .q").querySelector(".sizes").classList.add("need");
-    toast("আগে সাইজ বেছে নিন");
-  }
-  return size;
+/* রঙ বা সাইজ বাছা না থাকলে মনে করিয়ে দেয় */
+function requireChoice(p, button) {
+  const box = button.closest("article, .q"), color = colorOf(p), size = sizeOf(p);
+  if (p.colors.length && !color) { box.querySelector(".sizes.colors").classList.add("need"); toast("আগে রঙ বেছে নিন"); return null; }
+  if (!size) { box.querySelector(".sizes:not(.colors)").classList.add("need"); toast("আগে সাইজ বেছে নিন"); return null; }
+  return { size, color };
 }
 
 /* ====================== কার্ট ====================== */
@@ -809,6 +815,7 @@ const problem = (item) => {
   if (!p) return "এই প্রোডাক্টটি আর নেই";
   if (!p.inStock) return "স্টক আউট হয়ে গেছে";
   if (!p.sizes.includes(item.size)) return "এই সাইজটি আর নেই";
+  if (p.colors.length && !p.colors.includes(item.color)) return "এই রঙটি আর নেই";
   return "";
 };
 const fee = (v, fallback) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : fallback; };
@@ -837,7 +844,7 @@ function renderCart() {
       <div class="thumb">${p ? picture(p) : ""}</div>
       <div>
         <h3>${esc(p ? p.name : "সরিয়ে ফেলা প্রোডাক্ট")}</h3>
-        <span class="note">সাইজ: ${esc(item.size)}</span>
+        <span class="note">সাইজ: ${esc(item.size)}${item.color ? ` · রঙ: ${esc(item.color)}` : ""}</span>
         ${issue ? `<div class="warn">${issue}</div>` : `<div class="qty">
           <button type="button" data-qty="-1" data-i="${i}" aria-label="পরিমাণ কমান">−</button><b>${bn(item.qty)}</b>
           <button type="button" data-qty="1" data-i="${i}" aria-label="পরিমাণ বাড়ান">+</button></div>`}
@@ -854,16 +861,16 @@ function renderCart() {
   $("#confirmOrder").disabled = bad;
 }
 
-function addToCart(id, size, quiet) {
-  const hit = cart.find(i => i.id === id && i.size === size);
+function addToCart(id, size, color, quiet) {
+  const hit = cart.find(i => i.id === id && i.size === size && (i.color || "") === color);
   if (hit) hit.qty = Math.min(hit.qty + 1, 20);
-  else cart.push({ id, size, qty: 1 });
+  else cart.push({ id, size, color, qty: 1 });
   saveCart();
   if (!quiet) toast("কার্টে যোগ হয়েছে");
 }
 
 const newOrderId = () => "CH-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 7).toUpperCase();
-const itemLines = (items) => items.map((i, n) => `${bn(n + 1)}. ${i.name} | সাইজ: ${i.size} | পরিমাণ: ${bn(i.qty)} | ${taka(i.price * i.qty)}`).join("\n");
+const itemLines = (items) => items.map((i, n) => `${bn(n + 1)}. ${i.name} | সাইজ: ${i.size}${i.color ? ` | রঙ: ${i.color}` : ""} | পরিমাণ: ${bn(i.qty)} | ${taka(i.price * i.qty)}`).join("\n");
 
 function emailOrder(o) {
   if (!LIVE || !CONFIG.orderEmail) return;
@@ -890,7 +897,7 @@ function checkout() {
   if (address.length < 10) return err("বাসা/রোড/এলাকাসহ পুরো ঠিকানা লিখুন।", $("#cAddress"));
   if (!area) { document.querySelector(".area").classList.add("need"); return err("ডেলিভারি এলাকা বেছে নিন।"); }
 
-  const items = cart.map(i => { const p = find(i.id); return { id: p.id, name: p.name, size: i.size, qty: i.qty, price: p.price }; });
+  const items = cart.map(i => { const p = find(i.id); return { id: p.id, name: p.name, size: i.size, color: i.color || "", qty: i.qty, price: p.price }; });
   const subtotal = items.reduce((n, i) => n + i.price * i.qty, 0), delivery = feeOf(area);
   pending ??= { id: newOrderId(), timedOut: false };
   return placeOrder({ orderId: pending.id, name, phone, address, area, items, subtotal, delivery, total: subtotal + delivery, status: "new", createdAt: Date.now() });
@@ -930,7 +937,7 @@ function showThanks(o) {
     <h3>ধন্যবাদ, ${esc(o.name)}!</h3>
     <p>Cloudy Hues পরিবারে স্বাগতম। আপনার অর্ডার কনফার্ম হয়েছে।</p>
     <span class="oid">অর্ডার নম্বর: ${esc(o.orderId)}</span>
-    <div class="lines">${o.items.map(i => `<div class="sum"><span>${esc(i.name)} (${esc(i.size)}) × ${bn(i.qty)}</span><span>${taka(i.price * i.qty)}</span></div>`).join("")}
+    <div class="lines">${o.items.map(i => `<div class="sum"><span>${esc(i.name)} (${esc(i.size)}${i.color ? `, ${esc(i.color)}` : ""}) × ${bn(i.qty)}</span><span>${taka(i.price * i.qty)}</span></div>`).join("")}
       <div class="sum"><span>ডেলিভারি চার্জ (${areaName(o.area)})</span><span>${taka(o.delivery)}</span></div>
       <div class="total"><span>সর্বমোট</span><span>${taka(o.total)}</span></div></div>
     <p class="note">আমরা শিগগিরই ${esc(o.phone.replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]))} নম্বরে যোগাযোগ করে ডেলিভারি নিশ্চিত করব।</p>
@@ -988,7 +995,7 @@ function renderAdmin() {
   $("#adminList").innerHTML = list.length ? list.map(p => `
     <div class="a-row">
       <div class="thumb">${picture(p)}</div>
-      <div><h3>${esc(p.name)}</h3><span class="note">${esc(p.category)}, ${taka(p.price)}, সাইজ: ${esc(p.sizes.join(" "))}</span></div>
+      <div><h3>${esc(p.name)}</h3><span class="note">${esc(p.category)}, ${taka(p.price)}, সাইজ: ${esc(p.sizes.join(" "))}${p.colors.length ? `, রঙ: ${esc(p.colors.join(", "))}` : ""}</span></div>
       <div class="a-actions">
         <button type="button" class="stock ${p.inStock ? "" : "off"}" data-a="stock" data-id="${esc(p.id)}" title="ক্লিক করে বদলান">${p.inStock ? "In Stock" : "Stock Out"}</button>
         <button type="button" class="btn ghost small" data-a="edit" data-id="${esc(p.id)}">এডিট</button>
@@ -1035,6 +1042,7 @@ function openEditor(p) {
   const sizes = p?.sizes || ["M","L","XL"];
   $("#pSizes").innerHTML = SIZE_OPTIONS.map(s => `<label><input type="checkbox" value="${s}" ${sizes.includes(s) ? "checked" : ""}> ${s}</label>`).join("");
   $("#pCustom").value = sizes.filter(s => !SIZE_OPTIONS.includes(s)).join(", ");
+  $("#pColors").value = (p?.colors || []).join(", ");
   $("#pUrl").value = editImage.startsWith("https://") ? editImage : "";
   $("#catList").innerHTML = [...new Set(products.map(x => x.category))].map(c => `<option value="${esc(c)}">`).join("");
   $("#editErr").textContent = "";
@@ -1093,8 +1101,16 @@ document.addEventListener("click", (e) => {
     });
   }
   if (act === "quick") { quickId = p.id; $("#quick").showModal(); renderQuick(); $("#quickBody").scrollTop = 0; }
-  if (act === "add" && p.inStock) { const size = requireSize(p, b); if (size) addToCart(p.id, size); }
-  if (act === "now" && p.inStock) { const size = requireSize(p, b); if (size) { addToCart(p.id, size, true); $("#quick").close(); renderCart(); $("#cart").showModal(); } }
+  if (act === "color") {
+    pickedColor[p.id] = b.dataset.color;
+    document.querySelectorAll("[data-colors]").forEach(g => {
+      if (g.dataset.colors !== p.id) return;
+      g.classList.remove("need");
+      g.querySelectorAll(".size").forEach(x => x.setAttribute("aria-pressed", x.dataset.color === pickedColor[p.id]));
+    });
+  }
+  if (act === "add" && p.inStock) { const c = requireChoice(p, b); if (c) addToCart(p.id, c.size, c.color); }
+  if (act === "now" && p.inStock) { const c = requireChoice(p, b); if (c) { addToCart(p.id, c.size, c.color, true); $("#quick").close(); renderCart(); $("#cart").showModal(); } }
 });
 
 $("#search").addEventListener("input", (e) => { query = e.target.value; renderGrid(); });
@@ -1178,6 +1194,7 @@ $("#editForm").addEventListener("submit", async (e) => {
     ...[...document.querySelectorAll("#pSizes input:checked")].map(x => x.value),
     ...$("#pCustom").value.split(/[,،]/).map(x => x.trim()).filter(Boolean)
   ])];
+  const colors = [...new Set($("#pColors").value.split(/[,،]/).map(x => x.trim()).filter(Boolean))].slice(0, 12);
   const price = num("#pPrice"), oldPrice = num("#pOld");
   const fail = (m) => { $("#editErr").textContent = m; };
   editImage = $("#pUrl").value.trim() || (editImage.startsWith("data:") ? editImage : "");
@@ -1187,7 +1204,7 @@ $("#editForm").addEventListener("submit", async (e) => {
   if (!sizes.length) return fail("অন্তত একটি সাইজ দিন।");
   if (editImage && !safeImage(editImage)) return fail("ছবির লিংক https:// দিয়ে শুরু হতে হবে।");
   const data = {
-    name: $("#pName").value.trim(), category: $("#pCat").value.trim(), price, oldPrice, sizes,
+    name: $("#pName").value.trim(), category: $("#pCat").value.trim(), price, oldPrice, sizes, colors,
     image: editImage, color: editColor, description: $("#pDesc").value.trim(), inStock: $("#pStock").checked
   };
   if (!editId) data.createdAt = Date.now();
