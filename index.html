@@ -1038,6 +1038,7 @@ table.a-table tr:last-child td{border-bottom:0}
     <div class="filter-bar">
       <div class="filter-group">
         <select class="filter-select" id="sortSelect" aria-label="সর্ট করুন">
+          <option value="shuffle" selected>ফিচার্ড (প্রতি ভিজিটে নতুন)</option>
           <option value="newest">সর্বাধুনিক</option>
           <option value="price-asc">দাম: কম থেকে বেশি</option>
           <option value="price-desc">দাম: বেশি থেকে কম</option>
@@ -1684,7 +1685,12 @@ let loading = true, failed = false;
 
 let activeCat = "সব";
 let searchQuery = "";
-let sortBy = "newest";
+let sortBy = "shuffle";
+const visitShuffleMap = new Map();
+function shuffleScore(id) {
+  if (!visitShuffleMap.has(id)) visitShuffleMap.set(id, Math.random());
+  return visitShuffleMap.get(id);
+}
 let filterStock = false;
 let filterDiscount = false;
 let minPrice = 0, maxPrice = Infinity;
@@ -1855,7 +1861,7 @@ function renderCategories() {
 }
 
 function renderFlash() {
-  const list = products.filter(p => (p.isFlash || discPct(p) > 0) && p.inStock).sort((a, b) => discPct(b) - discPct(a)).slice(0, 5);
+  const list = products.filter(p => (p.isFlash || discPct(p) > 0) && p.inStock).sort((a, b) => shuffleScore("f_" + a.id) - shuffleScore("f_" + b.id)).slice(0, 5);
   $("#flashSection").hidden = !list.length;
   $("#flashGrid").innerHTML = list.map(p => productCardHtml(p, true)).join("");
 }
@@ -1873,7 +1879,8 @@ function getFilteredProducts() {
   if (sortBy === "price-asc") list.sort((a, b) => a.price - b.price);
   else if (sortBy === "price-desc") list.sort((a, b) => b.price - a.price);
   else if (sortBy === "discount") list.sort((a, b) => discPct(b) - discPct(a));
-  else list.sort((a, b) => b.createdAt - a.createdAt);
+  else if (sortBy === "newest") list.sort((a, b) => b.createdAt - a.createdAt);
+  else list.sort((a, b) => shuffleScore(a.id) - shuffleScore(b.id));
   return list;
 }
 
@@ -1909,9 +1916,9 @@ function renderProducts() {
 }
 
 function resetAllFilters() {
-  activeCat = "সব"; searchQuery = ""; sortBy = "newest";
+  activeCat = "সব"; searchQuery = ""; sortBy = "shuffle";
   filterStock = false; filterDiscount = false; minPrice = 0; maxPrice = Infinity; visibleLimit = 24;
-  $("#searchInput").value = ""; $("#sortSelect").value = "newest";
+  $("#searchInput").value = ""; $("#sortSelect").value = "shuffle";
   $("#minPrice").value = ""; $("#maxPrice").value = "";
   $("#onlyStock").setAttribute("aria-pressed", "false");
   $("#onlyDiscount").setAttribute("aria-pressed", "false");
