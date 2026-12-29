@@ -769,9 +769,13 @@ table.a-table tr:last-child td{border-bottom:0}
 .status-pill.flash{background:#fef3c7;color:#b45309}
 .o-card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px;display:grid;gap:8px}
 .o-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.o-items-list{background:var(--mist);border-radius:12px;padding:10px;display:grid;gap:6px;font-size:13.5px}
-.o-item-row{display:flex;align-items:center;gap:10px}
-.o-item-row img{width:40px;height:48px;object-fit:cover;border-radius:8px}
+.o-items-list{background:var(--mist);border-radius:12px;padding:10px;display:grid;gap:8px;font-size:13.5px}
+.o-item-row{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:12px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:6px 10px 6px 6px}
+.o-item-thumb{width:56px;height:70px;border-radius:8px;overflow:hidden;background:var(--violet-light);flex:none}
+.o-item-thumb img,.o-item-thumb svg{width:100%;height:100%;object-fit:cover;display:block}
+.o-item-meta{display:grid;gap:2px;min-width:0}
+.o-item-meta strong{font-size:14px;color:var(--ink);line-height:1.25}
+.o-item-meta span{font-size:12.5px;color:var(--ink-soft)}
 .demo-flag{
   background:#fff8e1;border:1px solid #ffe082;color:#795500;
   border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:13px;font-weight:500;
@@ -1471,7 +1475,6 @@ const CONFIG = {
   demoPasscode: "admin2026",
   adminEmail: "rungrup1@gmail.com",
   orderEmail: "rungrup1@gmail.com",
-  maxProducts: 500,
   firebase: {
     apiKey: "AIzaSyDvZAHr2KNZ4q4ynXye0D2p0jUut5bd_vA",
     authDomain: "cloudy-hues.firebaseapp.com",
@@ -2336,6 +2339,14 @@ function renderTrackingCard(o) {
     <div class="track-card">
       <div class="o-top"><strong>${esc(o.orderId)}</strong><span class="badge ${st === "cancel" ? "out" : "off"}" style="background:${st === "done" ? "var(--green)" : st === "cancel" ? "var(--red)" : "var(--violet)"}">${STATUS_LABEL[st] || st}</span></div>
       <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${esc(new Date(o.createdAt).toLocaleString("bn-BD", { dateStyle: "medium", timeStyle: "short" }))} · ${taka(o.total)}</div>
+      <div style="display:grid;gap:6px;margin-top:8px">${(o.items || []).map(i => {
+        const p = find(i.id);
+        const src = p ? imgFor(p, i.vid) : "";
+        return `<div class="o-item-row" style="grid-template-columns:42px 1fr;gap:8px;padding:4px 8px 4px 4px">
+          <div class="o-item-thumb" style="width:42px;height:52px">${p ? picture(p, src) : ""}</div>
+          <div class="o-item-meta"><strong style="font-size:13px">${esc(i.name)}</strong><span style="font-size:11.5px">${esc(i.size)}${i.color ? ` · ${esc(i.color)}` : ""} × ${bn(i.qty)} (${taka(i.price * i.qty)})</span></div>
+        </div>`;
+      }).join("")}</div>
       <div class="track-steps">
         ${labels.map((lb, i) => `<div class="t-step ${st === "cancel" ? "cancel" : (i <= stepIdx ? "done" : "")}"><span class="t-dot">${i <= stepIdx && st !== "cancel" ? "✓" : bn(i + 1)}</span><span>${lb}</span></div>`).join("")}
       </div>
@@ -2413,7 +2424,7 @@ function renderAdminOverview() {
   $("#kpiGrid").innerHTML = `
     <div class="kpi"><small>মোট বিক্রয়</small><strong>${taka(revenue)}</strong><span class="sub">${bn(validOrders.length)}টি অর্ডার</span></div>
     <div class="kpi"><small>নতুন অর্ডার</small><strong>${bn(fresh)}</strong><span class="sub">মোট ${bn(adminOrders.length)}</span></div>
-    <div class="kpi"><small>মোট প্রোডাক্ট</small><strong>${bn(products.length)} / ${bn(CONFIG.maxProducts)}</strong><span class="sub">${bn(products.filter(p=>p.inStock).length)}টি ইন স্টক</span></div>
+    <div class="kpi"><small>মোট প্রোডাক্ট</small><strong>${bn(products.length)}</strong><span class="sub">${bn(products.filter(p=>p.inStock).length)}টি ইন স্টক · আনলিমিটেড</span></div>
     <div class="kpi"><small>মোট কাস্টমার</small><strong>${bn(custCount)}</strong><span class="sub">ইউনিক ফোন নম্বর</span></div>`;
 
   // Category Revenue & Top Products
@@ -2458,7 +2469,7 @@ function renderAdminOverview() {
 function renderAdminProducts() {
   const q = ($("#adminProdSearch").value || "").trim().toLowerCase();
   const list = products.filter(p => !q || `${p.name} ${p.category}`.toLowerCase().includes(q)).sort((a,b) => b.createdAt - a.createdAt);
-  $("#adminProdCap").textContent = `সর্বোচ্চ সক্ষমতা: ${bn(products.length)} / ${bn(CONFIG.maxProducts)} প্রোডাক্ট`;
+  $("#adminProdCap").textContent = `মোট প্রোডাক্ট: ${bn(products.length)}টি (আনলিমিটেড)`;
   $("#adminProdList").innerHTML = list.length ? list.map(p => `
     <div class="a-row">
       <div class="thumb">${picture(p)}</div>
@@ -2499,7 +2510,19 @@ function renderAdminOrders() {
       <div style="font-size:14px"><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" style="color:var(--violet-dark);font-weight:600">${esc(o.phone)}</a></div>
       <div style="font-size:13.5px;color:var(--ink-soft)">${esc(o.address)} (${areaName(o.area)})</div>
       ${(() => { const m = String(o.address||"").match(/\[bKash:([^|]+)\|\s*TrxID:([^|\]]+)\|\s*Adv:([^\]]+)\]/); return m ? `<div class="o-bkash-tag">bKash অগ্রিম: ৳${esc(m[3].trim())} · নম্বর: ${esc(m[1].trim())} · TrxID: ${esc(m[2].trim())}</div>` : ""; })()}
-      <div class="o-items-list">${(o.items || []).map(i => `<div class="o-item-row"><span>• ${esc(i.name)} (${esc(i.size)}${i.color?`, ${esc(i.color)}`:""}) × ${bn(i.qty)} — <b>${taka(i.price*i.qty)}</b></span></div>`).join("")}</div>
+      <div class="o-items-list">${(o.items || []).map(i => {
+        const p = find(i.id);
+        const src = p ? imgFor(p, i.vid) : "";
+        const thumb = p ? picture(p, src) : (safeImg(i.image) ? `<img src="${esc(i.image)}" alt="${esc(i.name)}">` : `<div style="display:grid;place-items:center;height:100%;font-size:11px;color:var(--muted)">ছবি নেই</div>`);
+        return `<div class="o-item-row">
+          <div class="o-item-thumb">${thumb}</div>
+          <div class="o-item-meta">
+            <strong>${esc(i.name)}</strong>
+            <span>সাইজ: <b>${esc(i.size)}</b>${i.color ? ` · রঙ/ডিজাইন: <b>${esc(i.color)}</b>` : ""}</span>
+            <span>পরিমাণ: <b>${bn(i.qty)}</b> × ${taka(i.price)} = <b style="color:var(--violet-dark)">${taka(i.price * i.qty)}</b></span>
+          </div>
+        </div>`;
+      }).join("")}</div>
       <div class="o-top">
         <strong>মোট: ${taka(o.total)}</strong>
         <div style="display:flex;gap:8px;align-items:center">
@@ -2555,7 +2578,6 @@ function fillSettingsForm() {
 /* Product Editor & Image Compression */
 let editId = null, editImage = "", editColor = "", editVariants = [];
 function openEditor(p = null) {
-  if (!p && products.length >= CONFIG.maxProducts) return toast(`সর্বোচ্চ ${bn(CONFIG.maxProducts)}টি প্রোডাক্ট যোগ করা যাবে।`);
   editId = p?.id || null; editImage = p?.image || ""; editColor = p?.color || "";
   editVariants = (p?.variants || []).map(v => ({ ...v }));
   $("#editForm").reset();
