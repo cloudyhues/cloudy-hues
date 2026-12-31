@@ -967,7 +967,7 @@ table.a-table tr:last-child td{border-bottom:0}
         <aside class="hero-side">
           <div class="side-promo">
             <strong id="sidePromoTitle">বিশেষ ছাড় চলছে!</strong>
-            <span id="sidePromoText">ভাউচার ব্যবহারে অতিরিক্ত ডিসকাউন্ট পান</span>
+            <span id="sidePromoText">ভাউচার কোড থাকলে চেকআউটে ব্যবহার করুন</span>
           </div>
           <div class="perks">
             <div class="perk">
@@ -987,15 +987,8 @@ table.a-table tr:last-child td{border-bottom:0}
         </aside>
       </div>
 
-      <!-- Vibrant Promo Strip -->
-      <div class="promo-strip" id="promoStrip">
-        <div class="promo-strip-text">
-          <span class="promo-tag" id="promoTag">MEGA SALE</span>
-          <strong id="promoHeadline">সীমিত সময়ের বিশেষ অফার!</strong>
-          <span id="promoSub">কোড ব্যবহার করুন: <b id="promoCodeHint">CLOUDY10</b></span>
-        </div>
-        <button type="button" class="btn ghost pill sm" id="copyPromoBtn">কোড কপি করুন</button>
-      </div>
+      <!-- Promo Strip (hidden so coupon codes stay private) -->
+      <div class="promo-strip" id="promoStrip" hidden></div>
     </div>
   </section>
 
@@ -1162,7 +1155,7 @@ table.a-table tr:last-child td{border-bottom:0}
           <i data-lucide="ticket-percent" style="width:16px;height:16px"></i> ডিসকাউন্ট ভাউচার কোড
         </div>
         <div class="voucher-row">
-          <input class="field" id="voucherInput" placeholder="যেমন: CLOUDY10" style="min-height:38px;text-transform:uppercase">
+          <input class="field" id="voucherInput" placeholder="ভাউচার কোড লিখুন" style="min-height:38px;text-transform:uppercase">
           <button type="button" class="btn accent sm" id="applyVoucher">অ্যাপ্লাই</button>
         </div>
         <div class="voucher-applied" id="voucherApplied" hidden>
@@ -1378,7 +1371,7 @@ table.a-table tr:last-child td{border-bottom:0}
         <div class="panel" style="margin-bottom:16px">
           <h3>নতুন ভাউচার / কুপন যোগ করুন</h3>
           <form id="couponForm" class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end">
-            <label class="lbl">কোড<input class="field" id="cpCode" placeholder="CLOUDY10" required style="text-transform:uppercase"></label>
+            <label class="lbl">কোড<input class="field" id="cpCode" placeholder="যেমন: SAVE10" required style="text-transform:uppercase"></label>
             <label class="lbl">ধরন<select class="field" id="cpType"><option value="percent">শতাংশ (%)</option><option value="fixed">নির্দিষ্ট টাকা (৳)</option></select></label>
             <label class="lbl">পরিমাণ<input class="field" id="cpVal" type="number" min="1" placeholder="10" required></label>
             <label class="lbl">সর্বনিম্ন অর্ডার (৳)<input class="field" id="cpMin" type="number" min="0" value="0"></label>
@@ -1518,10 +1511,7 @@ const DEFAULT_SETTINGS = {
   bkashType: "Personal"
 };
 const SIZE_OPTIONS = ["S","M","L","XL","XXL","ফ্রি সাইজ"];
-const DEFAULT_COUPONS = [
-  { id: "cp1", code: "CLOUDY10", type: "percent", value: 10, minOrder: 800, active: true },
-  { id: "cp2", code: "WELCOME100", type: "fixed", value: 100, minOrder: 1000, active: true }
-];
+const DEFAULT_COUPONS = [];
 const sample = (id, name, category, price, oldPrice, sizes, color, inStock, description, isFlash = false) =>
   ({ id, name, category, price, oldPrice, sizes, color, inStock, description, isFlash, image:"", variants:[], colors:[], createdAt: Date.now() - Number(id.slice(1)) * 86400000 });
 const SAMPLES = [
@@ -1846,15 +1836,11 @@ function renderSettings() {
     if (fabMsg) fabMsg.href = msgUrl;
   }
 
-  const activeCp = coupons.find(c => c.active);
-  $("#promoStrip").hidden = !activeCp;
-  if (activeCp) {
-    $("#promoCodeHint").textContent = activeCp.code;
-    $("#promoHeadline").textContent = activeCp.type === "percent"
-      ? `${bn(activeCp.value)}% পর্যন্ত অতিরিক্ত ছাড়!`
-      : `${taka(activeCp.value)} ডিসকাউন্ট ভাউচার!`;
-    $("#sidePromoText").textContent = `কোড "${activeCp.code}" ব্যবহার করুন`;
-  }
+  // Keep coupon codes strictly secret: never display active codes on storefront UI
+  const strip = $("#promoStrip");
+  if (strip) strip.hidden = true;
+  const sideTxt = $("#sidePromoText");
+  if (sideTxt) sideTxt.textContent = "ভাউচার কোড থাকলে চেকআউটে ব্যবহার করুন";
 }
 
 function productCardHtml(p, isFlashView = false) {
@@ -2881,12 +2867,7 @@ $("#copyBkashNum")?.addEventListener("click", () => {
   if (!num || !/\d{6,}/.test(num)) return toast("bKash নম্বর এখনো সেট করা হয়নি");
   copyText(num, "bKash নম্বর কপি হয়েছে: " + num);
 });
-$("#copyPromoBtn").addEventListener("click", () => {
-  const code = $("#promoCodeHint").textContent.trim();
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
-  else { const i = document.createElement("input"); i.value = code; document.body.appendChild(i); i.select(); document.execCommand("copy"); i.remove(); }
-  toast(`কোড "${code}" কপি হয়েছে!`);
-});
+// Public promo copy button removed so coupon codes stay private
 
 $("#detailShare").addEventListener("click", () => {
   const p = find(detailId);
