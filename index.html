@@ -1198,14 +1198,14 @@ table.a-table tr:last-child td{border-bottom:0}
           </div>
           <ol class="bkash-steps">
             <li>উপরের নম্বরে <b id="bkashStepAmt">৳০</b> <span id="bkashActionTxt">Send Money</span> করুন।</li>
-            <li>নিচে আপনার bKash নম্বর ও <b>Transaction ID (TrxID)</b> লিখুন।</li>
+            <li>নিচে যে bKash থেকে পাঠিয়েছেন তার <b>পুরো নম্বর অথবা শেষ ৪ ডিজিট</b> লিখুন (TrxID অপশনাল)।</li>
           </ol>
           <div class="form-two">
             <label class="lbl" style="color:#831843">যে bKash থেকে পাঠিয়েছেন *
-              <input class="field" id="bkSender" type="tel" placeholder="01XXXXXXXXX" maxlength="15" style="border-color:#f9a8d4">
+              <input class="field" id="bkSender" type="tel" placeholder="পুরো নম্বর বা শেষ ৪ ডিজিট" maxlength="15" style="border-color:#f9a8d4">
             </label>
-            <label class="lbl" style="color:#831843">Transaction ID (TrxID) *
-              <input class="field" id="bkTrx" placeholder="যেমন: BL74K9M2X1" maxlength="30" style="border-color:#f9a8d4;text-transform:uppercase">
+            <label class="lbl" style="color:#831843">Transaction ID (অপশনাল)
+              <input class="field" id="bkTrx" placeholder="না জানলে ফাঁকা রাখুন" maxlength="30" style="border-color:#f9a8d4;text-transform:uppercase">
             </label>
           </div>
           <div class="bkash-due-row">
@@ -2278,9 +2278,11 @@ async function submitCheckout() {
   if (needsAdv) {
     const bkPhone = toEnDigits($("#bkSender").value).replace(/[\s\-+]/g, "").replace(/^88(?=01)/, "");
     const bkTrx = ($("#bkTrx").value || "").trim().toUpperCase();
-    if (!/^01\d{9}$/.test(bkPhone)) return err("যে bKash নম্বর থেকে টাকা পাঠিয়েছেন সেটি সঠিক ১১ ডিজিটে লিখুন।", $("#bkSender"));
-    if (bkTrx.length < 5) return err("সঠিক bKash Transaction ID (TrxID) লিখুন।", $("#bkTrx"));
-    bkInfo = { phone: bkPhone, trx: bkTrx, amount: delivery };
+    if (!/^01\d{9}$/.test(bkPhone) && !/^\d{4}$/.test(bkPhone)) {
+      return err("যে bKash নম্বর থেকে পাঠিয়েছেন তার পুরো ১১ ডিজিট অথবা শেষ ৪ ডিজিট লিখুন।", $("#bkSender"));
+    }
+    if (bkTrx && bkTrx.length < 4) return err("সঠিক Transaction ID লিখুন অথবা ফাঁকা রাখুন।", $("#bkTrx"));
+    bkInfo = { phone: bkPhone, trx: bkTrx || "N/A", amount: delivery };
   }
 
   // Save profile for convenience
@@ -2342,7 +2344,7 @@ function showThanks(o, discount = 0, bkInfo = null) {
       <div class="sum-row"><span>ডেলিভারি (${areaName(o.area)})</span><span>${taka(o.delivery)}</span></div>
       <div class="sum-row grand"><span>সর্বমোট</span><span>${taka(o.total)}</span></div>
     </div>
-    ${bkInfo ? `<div class="o-bkash-tag" style="margin:2px auto">bKash অগ্রিম: ${taka(bkInfo.amount)} · TrxID: ${esc(bkInfo.trx)}</div>` : ""}
+    ${bkInfo ? `<div class="o-bkash-tag" style="margin:2px auto">bKash অগ্রিম: ${taka(bkInfo.amount)} · ${bkInfo.phone.length === 4 ? "শেষ ৪ ডিজিট" : "নম্বর"}: ${esc(bkInfo.phone)}${bkInfo.trx && bkInfo.trx !== "N/A" ? ` · TrxID: ${esc(bkInfo.trx)}` : ""}</div>` : ""}
     <p style="font-size:13px;color:var(--muted)">${bkInfo ? "আপনার bKash পেমেন্ট যাচাই করে " : ""}${esc(o.phone)} নম্বরে কল করে কনফার্ম করা হবে।</p>
     <button type="button" class="btn pill" data-close>আরও কেনাকাটা করুন</button>`;
   $("#thanksModal").showModal();
@@ -2550,7 +2552,7 @@ function renderAdminOrders() {
       <div class="o-top"><strong>${esc(o.orderId)}</strong><span style="font-size:12px;color:var(--muted)">${esc(new Date(o.createdAt).toLocaleString("bn-BD",{dateStyle:"medium",timeStyle:"short"}))}</span></div>
       <div style="font-size:14px"><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}" style="color:var(--violet-dark);font-weight:600">${esc(o.phone)}</a></div>
       <div style="font-size:13.5px;color:var(--ink-soft)">${esc(o.address)} (${areaName(o.area)})</div>
-      ${(() => { const m = String(o.address||"").match(/\[bKash:([^|]+)\|\s*TrxID:([^|\]]+)\|\s*Adv:([^\]]+)\]/); return m ? `<div class="o-bkash-tag">bKash অগ্রিম: ৳${esc(m[3].trim())} · নম্বর: ${esc(m[1].trim())} · TrxID: ${esc(m[2].trim())}</div>` : ""; })()}
+      ${(() => { const m = String(o.address||"").match(/\[bKash:([^|]+)\|\s*TrxID:([^|\]]+)\|\s*Adv:([^\]]+)\]/); if (!m) return ""; const ph = m[1].trim(), tx = m[2].trim(), adv = m[3].trim(); return `<div class="o-bkash-tag">bKash অগ্রিম: ৳${esc(adv)} · ${ph.length === 4 ? "শেষ ৪ ডিজিট" : "নম্বর"}: ${esc(ph)}${tx && tx !== "N/A" ? ` · TrxID: ${esc(tx)}` : ""}</div>`; })()}
       <div class="o-items-list">${(o.items || []).map(i => {
         const p = find(i.id);
         const src = p ? imgFor(p, i.vid) : "";
